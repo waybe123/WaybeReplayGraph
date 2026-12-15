@@ -28,3 +28,25 @@ with tempfile.TemporaryDirectory() as d:
     else:
         raise AssertionError()
 print("Checks passed")
+from contextlib import chdir
+
+with tempfile.TemporaryDirectory() as d, chdir(d):
+    assert run(examples["Routing"])["outputs"]["n2"] == "sendsend"
+    g = chain(("text", "data"), ("write", "result.txt"))
+    run(g, approve=["n1"])
+    assert run(g)["events"][-1]["status"] == "cached"
+    assert Path("result.txt").read_text() == "data"
+    g = chain(("text", "data"), ("fail_once",))
+    g[1]["retries"] = 1
+    assert run(g)["outputs"]["n1"] == "data"
+    for node in [
+        ("http", "http://127.0.0.1/"),
+        ("write", "../escape.txt"),
+        ("repeat", "10000"),
+    ]:
+        try:
+            run(chain(("text", "a"), node), approve=["n1"])
+        except (ValueError, PermissionError):
+            pass
+        else:
+            raise AssertionError("Unsafe operation")

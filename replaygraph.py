@@ -2,7 +2,15 @@ import json, sqlite3, hashlib, time, sys, requests, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import os, psutil
+from filelock import FileLock
+from contextlib import closing
+from urllib.parse import urlsplit
+
 TYPES = {
+    "http": str,
+    "branch": str,
+    "repeat": str,
     "text": str,
     "trim": str,
     "retrieve": str,
@@ -18,12 +26,26 @@ TYPES = {
 
 
 def validate(graph):
+    if not 1 <= len(graph) <= 64:
+        raise ValueError("Use 1-64 nodes")
     seen = {}
     levels = {}
     for node in graph:
         key, op, deps = node["id"], node["op"], node.get("in", [])
         if not re.fullmatch("[a-zA-Z0-9_]+", key) or key in seen or op not in TYPES:
             raise ValueError("Invalid node")
+        if (
+            not isinstance(node.get("arg", ""), str)
+            or len(node.get("arg", "")) > 100000
+        ):
+            raise ValueError("Invalid argument")
+        if (
+            not 0 <= node.get("retries", 0) <= 3
+            or not 1 <= node.get("timeout", 45) <= 90
+        ):
+            raise ValueError("Invalid execution policy")
+        if op == "repeat" and not 1 <= int(node["arg"]) <= 20:
+            raise ValueError("Repeat limit")
         if (op == "text" and deps) or (
             op != "text" and len(deps) != 1 and not (op == "join" and deps)
         ):
@@ -40,6 +62,31 @@ def execute(node, inputs, failed):
     s = inputs[0] if inputs else ""
     op = node["op"]
     match op:
+        case "branch":
+            test, yes, no = arg.split("|", 2)
+            return yes if test in s else no
+        case "repeat":
+            if len(s) * int(arg) > 500000:
+                raise ValueError("Loop output limit")
+            return s * int(arg)
+        case "http":
+            if (
+                not arg
+                or arg not in os.environ.get("REPLAYGRAPH_URLS", "").split()
+                or urlsplit(arg).scheme != "https"
+            ):
+                raise PermissionError("Approve exact HTTPS URL in REPLAYGRAPH_URLS")
+            with requests.Session() as client:
+                client.trust_env = False
+                with client.get(
+                    arg,
+                    timeout=node.get("timeout", 15),
+                    stream=True,
+                    allow_redirects=False,
+                ) as response:
+                    if response.status_code != 200:
+                        raise ValueError("Expected HTTP 200")
+                    return response.raw.read(500000).decode("utf8")
         case "text":
             return arg
         case "trim":
@@ -49,6 +96,8 @@ def execute(node, inputs, failed):
                 line for line in s.splitlines() if arg.casefold() in line.casefold()
             )
         case "prompt":
+            if len(s) * arg.count("{input}") > 500000:
+                raise ValueError("Expansion limit")
             return arg.replace("{input}", s)
         case "json":
             return json.loads(s)
@@ -77,13 +126,19 @@ def execute(node, inputs, failed):
                     "temperature": 0,
                     "max_tokens": 150,
                 },
-                timeout=45,
+                timeout=node.get("timeout", 45),
+                allow_redirects=False,
             )
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"]
 
 
 def run(graph, run_id="default", approve=(), db="history.db"):
+    with FileLock(str(db) + ".lock", timeout=3):
+        return _locked_run(graph, run_id, approve, db)
+
+
+def _locked_run(graph, run_id, approve, db):
     levels = validate(graph)
     out = {}
     events = []
@@ -106,7 +161,7 @@ def run(graph, run_id="default", approve=(), db="history.db"):
             ).fetchone()
             if row and row[0] == "done":
                 return k, "cached", json.loads(row[1])
-            if op in ("approve", "write") and k not in approve:
+            if op in ("approve", "write", "http") and k not in approve:
                 raise PermissionError("Approve " + k)
 
             def save(status, value):
@@ -118,9 +173,26 @@ def run(graph, run_id="default", approve=(), db="history.db"):
             save("started", None)
             c.commit()
             try:
-                v = execute(
-                    n, [out[i] for i in n.get("in", [])], row and row[0] == "failed"
+                retries = (
+                    0 if op in ("write", "approve", "http") else n.get("retries", 0)
                 )
+                for attempt in range(retries + 1):
+                    start = time.monotonic()
+                    try:
+                        v = execute(
+                            n,
+                            [out[i] for i in n.get("in", [])],
+                            (row and row[0] == "failed") or attempt > 0,
+                        )
+                        if time.monotonic() - start > n.get("timeout", 45):
+                            raise TimeoutError("Node deadline")
+                        if len(json.dumps(v)) > 2000000:
+                            raise ValueError("Output limit")
+                        break
+                    except (RuntimeError, TimeoutError, requests.Timeout):
+                        if attempt == retries:
+                            raise
+                        time.sleep(0.1 * (attempt + 1))
                 if type(v) != TYPES[op]:
                     raise TypeError("Unexpected output")
             except Exception as ex:
@@ -136,7 +208,12 @@ def run(graph, run_id="default", approve=(), db="history.db"):
             ):
                 events.append(dict(node=k, status=status))
                 out[k] = v
-    return dict(version=version, events=events, outputs=out)
+    return dict(
+        version=version,
+        events=events,
+        outputs=out,
+        rss_MiB=psutil.Process().memory_info().rss >> 20,
+    )
 
 
 def chain(*ops):
@@ -152,6 +229,7 @@ def chain(*ops):
 
 
 examples = {
+    "Routing": chain(("text", "paid"), ("branch", "paid|send|hold"), ("repeat", "2")),
     "Recovery": chain(
         ("text", "  Checkpoint   retained "), ("trim",), ("fail_once",), ("count",)
     ),
@@ -159,7 +237,10 @@ examples = {
     "Knowledge": chain(
         ("text", "Port 18761\nColor cyan"),
         ("retrieve", "Port"),
-        ("prompt", "Which port? {input}"),
+        (
+            "prompt",
+            "Extract just the port number from the following line. Reply with digits only. Line: {input}",
+        ),
         ("llm",),
     ),
     "Structure": chain(("text", '{"price":42}'), ("json",)),

@@ -1,0 +1,28 @@
+{
+  "version": "b89a4121c9ff13aa6aa423dd145b78be9233a2edcd728a2b2534c7ca31c7b5d1",
+  "events": [
+    {
+      "node": "n0",
+      "status": "executed"
+    },
+    {
+      "node": "n1",
+      "status": "executed"
+    },
+    {
+      "node": "n2",
+      "status": "executed"
+    },
+    {
+      "node": "n3",
+      "status": "executed"
+    }
+  ],
+  "outputs": {
+    "n0": "Port 18761\nColor cyan",
+    "n1": "Port 18761",
+    "n2": "Extract just the port number from the following line. Reply with digits only. Line: Port 18761",
+    "n3": "18761"
+  },
+  "rss_MiB": 35
+}

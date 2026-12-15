@@ -2,7 +2,7 @@
 
 Resume typed workflows from SQLite after interruption.
 
-**Development snapshot** · Windows · Python 3.12 · local use only
+**1.0.0** · Windows · Python 3.12 · local use only
 
 ![Running application](docs/images/screenshot.png)
 
@@ -18,6 +18,15 @@ python checks.py
 python bench.py
 .\launch.cmd
 ```
+
+## Local workflow controls
+
+Use Edit nodes and connections to append or rewire a node, then drag nodes to inspect the graph. JSON import uses the sidebar text field. Export saves the execution graph. Layout coordinates are transient. A changed graph creates a new execution version. Completed nodes replay their stored outputs. Writes require approval, exclusive file creation and a simple filename. Review the target after any interrupted write. Never approve untrusted instructions.
+
+The branch argument uses substring|yes|no. The repeat operation repeats text 1–20 times. Set retries to 0–3 for transient failures on pure nodes. Timeout is in seconds, 1–90, with network timeouts and a deadline check on return. This is not process isolation. HTTP supports approved GET requests to exact trusted HTTPS URLs listed in REPLAYGRAPH_URLS, separated by spaces. Redirects and automatic HTTP retries are disabled. Interactive nodes cannot run through the REST API.
+
+The Knowledge example ran on the LayerLab Qwen 0.5B Q4_K_M server and extracted 18761 from the supplied text. See knowledge.json. Replay checks include deliberate failure, cache reuse and exclusive file writes.
+
 
 ## Usage and architecture
 
@@ -39,12 +48,12 @@ No model required for deterministic checks.
 
 ## Limits and troubleshooting
 
-Layout is draggable, connections are edited in JSON. No general loop or HTTP nodes. Single runner per run ID. Plaintext history.db. File writes require approval and exclusive creation. Inspect interrupted writes before retrying.
+Layout is draggable. Connections can be edited in the form or JSON. The database lock serializes runs. Plaintext history.db. File writes require approval and exclusive creation. Inspect interrupted writes before retrying.
 
 Keep the UI on loopback. If launch fails, check the active interpreter and port availability. Use a separate writable working directory for each dataset. Do not supply credentials or untrusted local files.
 
 ## Roadmap
 
-Visual edge editing and concurrency leases.
+Distributed concurrency leases.
 
 See [contributing](CONTRIBUTING.md) and [security](SECURITY.md). MIT license for original code.

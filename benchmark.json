@@ -25,7 +25,8 @@
       "n1": "Checkpoint retained",
       "n2": "Checkpoint retained",
       "n3": 2
-    }
+    },
+    "rss_MiB": 34
   },
   "replay": {
     "version": "5ca947c1e69ea942b7bca1e972adcd519696c83690fc286dfd95f0feda2f3bfa",
@@ -52,8 +53,9 @@
       "n1": "Checkpoint retained",
       "n2": "Checkpoint retained",
       "n3": 2
-    }
+    },
+    "rss_MiB": 34
   },
-  "seconds": 0.03439189994242042,
-  "rss": 34521088
+  "seconds": 0.03415830002631992,
+  "rss": 36114432
 }

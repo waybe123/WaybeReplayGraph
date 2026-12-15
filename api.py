@@ -3,7 +3,7 @@ from replaygraph import run
 
 def invoke(data):
     graph = data["graph"]
-    if any(n["op"] in ("write", "approve") for n in graph):
+    if any(n["op"] in ("write", "approve", "http") for n in graph):
         raise ValueError("Interactive approval required")
     return run(graph, data["run_id"])
 
