@@ -1,6 +1,6 @@
 import streamlit as st
 from replaygraph import *
-from streamlit_agraph import agraph, Node, Edge, Config
+from streamlit.components.v1 import declare_component
 
 st.title("ReplayGraph")
 st.caption("Durable local workflows   /   Inspect • resume • replay")
@@ -8,9 +8,9 @@ name = st.sidebar.selectbox("Template", list(examples))
 rid = st.sidebar.text_input("Run ID", "local")
 if "draft" in st.session_state:
     st.session_state[name] = st.session_state.pop("draft")
-raw = st.sidebar.text_area(
-    "Graph JSON", json.dumps(examples[name], indent=2), height=320, key=name
-)
+if name not in st.session_state:
+    st.session_state[name] = json.dumps(examples[name], indent=2)
+raw = st.sidebar.text_area("Graph JSON", height=320, key=name)
 try:
     graph = json.loads(raw)
 except ValueError:
@@ -41,7 +41,31 @@ with st.expander("Edit nodes and connections"):
         key=name + target + "inputs",
     )
     arg = st.text_area("Argument", current.get("arg", ""), key=name + target + "arg")
+    iterations = st.number_input(
+        "Iterations",
+        1,
+        12,
+        int(current.get("iterations", 1)),
+        key=name + target + "times",
+    )
+    cond = st.selectbox(
+        "Run if output matches",
+        ["Always"] + [n["id"] for n in graph[:idx] if TYPES[n["op"]] == str],
+        index=(
+            ["Always"] + [n["id"] for n in graph[:idx] if TYPES[n["op"]] == str]
+        ).index(current.get("when", {}).get("node", "Always")),
+        key=name + target + "cond",
+    )
+    match = st.text_input(
+        "Match value",
+        current.get("when", {}).get("equals", ""),
+        key=name + target + "value",
+    )
     if st.button("Save node"):
+        current = dict(current, iterations=iterations)
+        current.pop("when", None)
+        if cond != "Always":
+            current["when"] = dict(node=cond, equals=match)
         graph[idx : idx + 1] = [dict(current, op=op, arg=arg, **{"in": inputs})]
         validate(graph)
         st.session_state.draft = json.dumps(graph, indent=2)
@@ -49,29 +73,18 @@ with st.expander("Edit nodes and connections"):
     if idx == len(graph) - 1 and idx > 0 and st.button("Remove final node"):
         st.session_state.draft = json.dumps(graph[:-1], indent=2)
         st.rerun()
-nodes = [
-    Node(
-        id=n["id"],
-        label=n["id"] + " · " + n["op"],
-        size=20,
-        color="#ff9842",
-        font={"color": "#ffffff"},
-    )
-    for n in graph
-]
-edges = [Edge(source=i, target=n["id"]) for n in graph for i in n.get("in", [])]
-agraph(
-    nodes,
-    edges,
-    Config(
-        width=670,
-        height=280,
-        directed=True,
-        physics=False,
-        hierarchical=True,
-        direction="LR",
-    ),
+canvas = declare_component(
+    "flow_canvas", path=str(Path(__file__).parent.resolve() / "editor")
 )
+edited = canvas(graph=graph, key="canvas" + hashlib.sha256(raw.encode()).hexdigest())
+if edited and edited != graph:
+    try:
+        validate(edited)
+    except ValueError as error:
+        st.warning(str(error))
+    else:
+        st.session_state.draft = json.dumps(edited, indent=2)
+        st.rerun()
 approvals = [
     n["id"]
     for n in graph
@@ -88,7 +101,8 @@ if st.button("Run or resume", type="primary"):
         st.json(r["outputs"])
     except Exception as e:
         st.error(str(e) + " • completed checkpoints retained")
-st.caption("Recovery template fails once. Run again with the same ID to resume.")
+if name == "Recovery":
+    st.caption("Recovery template fails once. Run again with the same ID to resume.")
 
 if Path("history.db").exists():
     with closing(sqlite3.connect("history.db")) as db:

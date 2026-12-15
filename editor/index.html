@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8">
+<style>
+body{margin:0;color:#e5e7eb;font:13px system-ui}header{display:flex;align-items:center;gap:12px;height:40px}button{background:#ff9a48;color:#231509;border:none;padding:7px 12px;border-radius:7px;font-weight:600;cursor:pointer}main{height:294px;overflow:auto;border:1px solid #363843;border-radius:12px;background:radial-gradient(#383b45 1px,transparent 1px) 0 0/18px 18px,#11141b}
+section{position:relative;min-width:100%;height:100%}article{position:absolute;background:#252935;border:1px solid #596071;border-radius:9px;padding:12px;width:104px;cursor:move;user-select:none;touch-action:none}b{display:block;color:#ffae6c;margin-bottom:5px;overflow:hidden;text-overflow:ellipsis}i{position:absolute;border:2px solid #ffa756;background:#15171c;width:10px;height:10px;border-radius:50%;top:23px;cursor:crosshair}i:first-child{left:-8px}i:last-child{right:-8px}svg{position:absolute;pointer-events:none}article:hover{border-color:#ffab65}
+</style>
+<header><button id="save">Apply canvas</button><span id="msg">Drag nodes or connect an output to an input.</span></header>
+<main><section id="board"></section></main>
+<script>
+const send=(type,args={})=>parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...args},'*')
+let nodes=[],boxes=[],drag=null,wire=null
+const board=document.getElementById('board'),msg=document.getElementById('msg')
+const point=e=>[e.clientX-board.getBoundingClientRect().left,e.clientY-board.getBoundingClientRect().top]
+let svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+function lines(){
+svg.replaceChildren()
+function edge(x,y,u,v,color){
+let p=document.createElementNS(svg.namespaceURI,'path')
+p.setAttribute('d','M'+x+' '+y+' C'+(x+55)+' '+y+' '+(u-55)+' '+v+' '+u+' '+v)
+p.setAttribute('stroke',color);p.setAttribute('stroke-width',2);p.setAttribute('fill','none');svg.append(p)}
+nodes.forEach(n=>{for(let id of n.in||[]){let a=nodes.find(x=>x.id===id);edge(a.xy[0]+130,a.xy[1]+30,n.xy[0],n.xy[1]+30,'#ff9944')}})
+if(wire)edge(wire.node.xy[0]+130,wire.node.xy[1]+30,...wire.end,'#ffdaa8')
+}
+function render(graph){
+nodes=structuredClone(graph);board.replaceChildren(svg)
+let width=660,height=290
+boxes=nodes.map((n,j)=>{
+if(!Array.isArray(n.xy)||n.xy.length!=2||!n.xy.every(Number.isFinite))n.xy=[20+j%4*165,34+Math.floor(j/4)*115]
+width=Math.max(width,n.xy[0]+165);height=Math.max(height,n.xy[1]+95)
+let box=document.createElement('article'),title=document.createElement('b'),left=document.createElement('i'),right=document.createElement('i')
+title.textContent=n.id;box.append(left,title,document.createTextNode(n.op+(n.iterations>1?' ×'+n.iterations:'')),right)
+left.dataset.index=j;box.style.left=n.xy[0]+'px';box.style.top=n.xy[1]+'px'
+box.onpointerdown=e=>{if(e.target===right)wire={node:n,end:point(e)};else if(e.target!==left)drag={n,box,dx:e.clientX-n.xy[0],dy:e.clientY-n.xy[1]}}
+board.append(box);return box})
+board.style.width=width+'px';board.style.height=height+'px';svg.setAttribute('width',width);svg.setAttribute('height',height);lines()
+}
+window.onpointermove=e=>{
+if(drag){let {n,box,dx,dy}=drag;n.xy=[Math.max(9,Math.min(board.clientWidth-142,e.clientX-dx)),Math.max(4,Math.min(board.clientHeight-74,e.clientY-dy))];box.style.left=n.xy[0]+'px';box.style.top=n.xy[1]+'px';lines()}
+if(wire){wire.end=point(e);lines()}}
+window.onpointerup=e=>{
+if(wire){
+let i=Number(document.elementFromPoint(e.clientX,e.clientY)?.dataset.index),n=nodes[i],src=wire.node
+if(n&&i>nodes.indexOf(src)&&!['count','json'].includes(src.op)&&n.op!=='text'){
+n.in=n.op==='join'?[...new Set([...(n.in||[]),src.id])]:[src.id];msg.textContent=src.id+' → '+n.id+' • apply to save'
+}else msg.textContent='Connect a text output to a later input.'
+wire=null;lines()}
+drag=null}
+document.getElementById('save').onclick=()=>send('setComponentValue',{value:nodes,dataType:'json'})
+window.addEventListener('message',e=>{if(e.source===parent&&e.data.type==='streamlit:render'&&!nodes.length)render(e.data.args.graph)})
+send('componentReady',{apiVersion:1});send('setFrameHeight',{height:350})
+</script>

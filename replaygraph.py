@@ -52,6 +52,25 @@ def validate(graph):
             raise ValueError("Wrong input count")
         if any(seen.get(k) != str for k in deps):
             raise ValueError("Expected preceding text output")
+        if "when" in node:
+            cond = node["when"]
+            if (
+                not isinstance(cond, dict)
+                or seen.get(cond.get("node")) != str
+                or not isinstance(cond.get("equals"), str)
+            ):
+                raise ValueError("Bad condition")
+            deps = deps + [cond["node"]]
+        loops = node.get("iterations", 1)
+        if (
+            type(loops) != int
+            or not 1 <= loops <= 12
+            or (
+                loops > 1
+                and op not in ("trim", "prompt", "retrieve", "llm", "branch", "repeat")
+            )
+        ):
+            raise ValueError("Invalid loop")
         seen[key] = TYPES[op]
         levels[key] = 1 + max((levels[k] for k in deps), default=0)
     return levels
@@ -142,6 +161,7 @@ def _locked_run(graph, run_id, approve, db):
     levels = validate(graph)
     out = {}
     events = []
+    graph = [{k: v for k, v in n.items() if k != "xy"} for n in graph]
     version = hashlib.sha256(
         json.dumps([run_id, graph], sort_keys=True).encode()
     ).hexdigest()
@@ -149,6 +169,14 @@ def _locked_run(graph, run_id, approve, db):
     def step(n):
         k = n["id"]
         op = n["op"]
+        cond = n.get("when")
+        if cond and out.get(cond["node"]) != cond["equals"]:
+            return k, "skipped", None
+        inputs = [out[i] for i in n.get("in", [])]
+        if None in inputs:
+            if op != "join" or not any(x is not None for x in inputs):
+                return k, "skipped", None
+            inputs = [x for x in inputs if x is not None]
         with __import__("contextlib").closing(
             sqlite3.connect(db, isolation_level=None)
         ) as c:
@@ -179,15 +207,45 @@ def _locked_run(graph, run_id, approve, db):
                 for attempt in range(retries + 1):
                     start = time.monotonic()
                     try:
-                        v = execute(
-                            n,
-                            [out[i] for i in n.get("in", [])],
-                            (row and row[0] == "failed") or attempt > 0,
-                        )
-                        if time.monotonic() - start > n.get("timeout", 45):
-                            raise TimeoutError("Node deadline")
-                        if len(json.dumps(v)) > 2000000:
-                            raise ValueError("Output limit")
+                        current = inputs
+                        for turn in range(n.get("iterations", 1)):
+                            ck = f"{k}:{turn}"
+                            prior = c.execute(
+                                "SELECT value FROM log WHERE version=? AND key=? AND status='done'",
+                                (version, ck),
+                            ).fetchone()
+                            if prior:
+                                v = json.loads(prior[0])
+                            else:
+                                v = execute(
+                                    n,
+                                    current,
+                                    (row and row[0] == "failed") or attempt > 0,
+                                )
+                                if time.monotonic() - start > n.get("timeout", 45):
+                                    raise TimeoutError("Node deadline")
+                                if len(json.dumps(v)) > 2000000:
+                                    raise ValueError("Output limit")
+                                if type(v) != TYPES[op]:
+                                    raise TypeError("Output mismatch")
+                                if n.get("iterations", 1) > 1:
+                                    c.execute(
+                                        "INSERT OR REPLACE INTO log VALUES(?,?,?,?,?)",
+                                        (
+                                            version,
+                                            ck,
+                                            "done",
+                                            json.dumps(v),
+                                            time.time(),
+                                        ),
+                                    )
+                            current = [v]
+                            if (
+                                n.get("until")
+                                and isinstance(v, str)
+                                and n["until"] in v
+                            ):
+                                break
                         break
                     except (RuntimeError, TimeoutError, requests.Timeout):
                         if attempt == retries:
@@ -229,6 +287,26 @@ def chain(*ops):
 
 
 examples = {
+    "Conditional loop": [
+        {"id": "source", "op": "text", "arg": "ready"},
+        {"id": "route", "op": "branch", "arg": "ready|yes|no", "in": ["source"]},
+        {
+            "id": "format",
+            "op": "prompt",
+            "arg": "[{input}]",
+            "in": ["source"],
+            "iterations": 3,
+            "when": {"node": "route", "equals": "yes"},
+        },
+        {
+            "id": "other",
+            "op": "prompt",
+            "arg": "hold",
+            "in": ["source"],
+            "when": {"node": "route", "equals": "no"},
+        },
+        {"id": "merge", "op": "join", "in": ["format", "other"]},
+    ],
     "Routing": chain(("text", "paid"), ("branch", "paid|send|hold"), ("repeat", "2")),
     "Recovery": chain(
         ("text", "  Checkpoint   retained "), ("trim",), ("fail_once",), ("count",)

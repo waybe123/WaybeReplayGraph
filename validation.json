@@ -1,0 +1,76 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "seconds": 0.10129929997492582,
+  "inputs": [
+    "ready",
+    "[ready]",
+    "[ready]",
+    "[[ready]]"
+  ],
+  "resumed": {
+    "version": "732f8c097dc9cf9dc721e6e16910c2628659e16d46dededa68a7038ede4d87f4",
+    "events": [
+      {
+        "node": "source",
+        "status": "cached"
+      },
+      {
+        "node": "route",
+        "status": "cached"
+      },
+      {
+        "node": "format",
+        "status": "executed"
+      },
+      {
+        "node": "other",
+        "status": "skipped"
+      },
+      {
+        "node": "merge",
+        "status": "executed"
+      }
+    ],
+    "outputs": {
+      "source": "ready",
+      "route": "yes",
+      "format": "[[[ready]]]",
+      "other": null,
+      "merge": "[[[ready]]]"
+    },
+    "rss_MiB": 37
+  },
+  "replay": {
+    "version": "732f8c097dc9cf9dc721e6e16910c2628659e16d46dededa68a7038ede4d87f4",
+    "events": [
+      {
+        "node": "source",
+        "status": "cached"
+      },
+      {
+        "node": "route",
+        "status": "cached"
+      },
+      {
+        "node": "format",
+        "status": "cached"
+      },
+      {
+        "node": "other",
+        "status": "skipped"
+      },
+      {
+        "node": "merge",
+        "status": "cached"
+      }
+    ],
+    "outputs": {
+      "source": "ready",
+      "route": "yes",
+      "format": "[[[ready]]]",
+      "other": null,
+      "merge": "[[[ready]]]"
+    },
+    "rss_MiB": 37
+  }
+}
