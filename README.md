@@ -2,17 +2,26 @@
 
 Resume typed workflows from SQLite after interruption.
 
-**1.1.0** · Windows · Python 3.12 · local use only
+**1.2.0** · Windows · Python 3.12 · local use only
 
 ![Running application](docs/images/screenshot.png)
 
 ## Visual wiring and iteration recovery
 
-Drag from a right port to a later left port, then choose Apply canvas. Rewiring replaces a single input or adds a join input. Drag the card body to move a node. Applied coordinates travel with exported JSON and are excluded from execution hashes. Use the edit form to configure a condition or 1–12 iterations. The Conditional loop template demonstrates both.
+Drag from a right port to a later left port, then choose Apply canvas. Rewiring replaces a single input or adds a join input. Drag the card body to move a node. Applied coordinates travel with exported JSON and are excluded from execution hashes. Use the edit form to configure a condition or 1–64 iterations. The Conditional loop template demonstrates both.
 
 A when object uses node and equals to guard execution. Skipped paths propagate through dependent nodes. Join consumes active paths. For trim, prompt, retrieve, branch, repeat and llm each iteration receives the last output. Optional until stops on a matching substring. Each step commits to SQLite. No automatic iteration of HTTP or write operations. Network deadlines remain bounded by the underlying client timeouts, with an additional elapsed-time check.
 
 Run `python validate.py` to reproduce [the interruption test](validation.json). We interrupted iteration two, resumed without redoing iteration one and moved nodes without losing the cached execution. The inactive path was skipped. Elapsed time 101 ms on Windows.
+
+
+## Inspect and restore typed workflows
+
+Choose Typed document to pass a parsed object into field, count the words, and route the integer through threshold using minimum|yes|no. Read accepts a small local .txt, .md or .json filename after explicit approval. Use a new run ID to refresh a previously cached document. The API rejects file reads. Graph snapshots and outputs are plaintext in history.db. Keep sensitive content out of this directory.
+
+Inspect inputs and outputs after running. Version history restores execution definitions for the same run ID. Layout remains in exported JSON. A changed definition reuses pure nodes only when the full node configuration and inputs match. Read, write, approvals, HTTP and inference are excluded from cross-version reuse. Text iterations remain bounded at 64, with per-iteration checkpoints. The timeout is checked after each operation, not a hard process deadline.
+
+Run `python validate_revisions.py` for [the local revision test](revisions.json). Changing a threshold reused three of five nodes. The read needed fresh approval, the decision changed, and all five outputs were cached on the next replay. The check took 117 ms and included traversal rejection.
 
 
 ## Quick start
@@ -66,4 +75,5 @@ Keep the UI on loopback. If launch fails, check the active interpreter and port 
 Distributed concurrency leases and incremental graph revisions.
 
 See [contributing](CONTRIBUTING.md) and [security](SECURITY.md). MIT license for original code.
+
 

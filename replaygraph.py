@@ -7,7 +7,25 @@ from filelock import FileLock
 from contextlib import closing
 from urllib.parse import urlsplit
 
+INPUT = {"field": dict, "threshold": int}
+ACTIONS = {"read", "write", "approve", "http"}
+PURE = {
+    "text",
+    "prompt",
+    "trim",
+    "count",
+    "json",
+    "field",
+    "threshold",
+    "join",
+    "retrieve",
+    "repeat",
+    "branch",
+}
 TYPES = {
+    "field": str,
+    "threshold": str,
+    "read": str,
     "http": str,
     "branch": str,
     "repeat": str,
@@ -46,12 +64,14 @@ def validate(graph):
             raise ValueError("Invalid execution policy")
         if op == "repeat" and not 1 <= int(node["arg"]) <= 20:
             raise ValueError("Repeat limit")
-        if (op == "text" and deps) or (
-            op != "text" and len(deps) != 1 and not (op == "join" and deps)
+        if (op in ("text", "read") and deps) or (
+            op not in ("text", "read")
+            and len(deps) != 1
+            and not (op == "join" and deps)
         ):
             raise ValueError("Wrong input count")
-        if any(seen.get(k) != str for k in deps):
-            raise ValueError("Expected preceding text output")
+        if any(seen.get(k) != INPUT.get(op, str) for k in deps):
+            raise ValueError("Incompatible or missing input")
         if "when" in node:
             cond = node["when"]
             if (
@@ -64,7 +84,7 @@ def validate(graph):
         loops = node.get("iterations", 1)
         if (
             type(loops) != int
-            or not 1 <= loops <= 12
+            or not 1 <= loops <= 64
             or (
                 loops > 1
                 and op not in ("trim", "prompt", "retrieve", "llm", "branch", "repeat")
@@ -81,6 +101,26 @@ def execute(node, inputs, failed):
     s = inputs[0] if inputs else ""
     op = node["op"]
     match op:
+        case "read":
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+[.](txt|md|json)", arg):
+                raise ValueError("Simple document name required")
+            p = Path(arg)
+            if (
+                p.is_symlink()
+                or p.is_junction()
+                or not p.is_file()
+                or p.stat().st_nlink != 1
+                or p.stat().st_size > 500000
+            ):
+                raise ValueError("Unsafe document")
+            return p.read_text("utf8")
+        case "threshold":
+            limit, yes, no = arg.split("|", 2)
+            return yes if s >= int(limit) else no
+        case "field":
+            if not isinstance(s.get(arg), str):
+                raise ValueError("Expected a string field")
+            return s[arg]
         case "branch":
             test, yes, no = arg.split("|", 2)
             return yes if test in s else no
@@ -166,6 +206,19 @@ def _locked_run(graph, run_id, approve, db):
         json.dumps([run_id, graph], sort_keys=True).encode()
     ).hexdigest()
 
+    with closing(sqlite3.connect(db)) as registry:
+        registry.execute(
+            "CREATE TABLE IF NOT EXISTS versions(version PRIMARY KEY,run_id,graph,ts)"
+        )
+        registry.execute(
+            "CREATE TABLE IF NOT EXISTS pure_cache(hash PRIMARY KEY,value)"
+        )
+        registry.execute(
+            "INSERT OR IGNORE INTO versions VALUES(?,?,?,?)",
+            (version, run_id, json.dumps(graph), time.time()),
+        )
+        registry.commit()
+
     def step(n):
         k = n["id"]
         op = n["op"]
@@ -189,7 +242,7 @@ def _locked_run(graph, run_id, approve, db):
             ).fetchone()
             if row and row[0] == "done":
                 return k, "cached", json.loads(row[1])
-            if op in ("approve", "write", "http") and k not in approve:
+            if op in ACTIONS and k not in approve:
                 raise PermissionError("Approve " + k)
 
             def save(status, value):
@@ -198,12 +251,22 @@ def _locked_run(graph, run_id, approve, db):
                     (version, k, status, json.dumps(value), time.time()),
                 )
 
+            cache_key = hashlib.sha256(
+                json.dumps(["1.2", run_id, n, inputs], sort_keys=True).encode()
+            ).hexdigest()
+            if op in PURE:
+                hit = c.execute(
+                    "SELECT value FROM pure_cache WHERE hash=?", (cache_key,)
+                ).fetchone()
+                if hit:
+                    value = json.loads(hit[0])
+                    save("done", value)
+                    c.commit()
+                    return k, "reused", value
             save("started", None)
             c.commit()
             try:
-                retries = (
-                    0 if op in ("write", "approve", "http") else n.get("retries", 0)
-                )
+                retries = 0 if op in ACTIONS else n.get("retries", 0)
                 for attempt in range(retries + 1):
                     start = time.monotonic()
                     try:
@@ -256,6 +319,11 @@ def _locked_run(graph, run_id, approve, db):
             except Exception as ex:
                 save("failed", str(ex))
                 raise
+            if op in PURE:
+                c.execute(
+                    "INSERT OR REPLACE INTO pure_cache VALUES(?,?)",
+                    (cache_key, json.dumps(v)),
+                )
             save("done", v)
             return k, "executed", v
 
@@ -287,6 +355,13 @@ def chain(*ops):
 
 
 examples = {
+    "Typed document": chain(
+        ("text", '{"note":"Ship the revised report"}'),
+        ("json",),
+        ("field", "note"),
+        ("count",),
+        ("threshold", "3|long|short"),
+    ),
     "Conditional loop": [
         {"id": "source", "op": "text", "arg": "ready"},
         {"id": "route", "op": "branch", "arg": "ready|yes|no", "in": ["source"]},

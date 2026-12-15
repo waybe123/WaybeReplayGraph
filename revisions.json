@@ -1,0 +1,109 @@
+{
+  "seconds": 0.11747800000011921,
+  "os": "Windows-11-10.0.26300-SP0",
+  "first": {
+    "version": "5ebc2e109c04340a271972ae2d0069db5a37b28a9aa12c315cf3d4ce05238a47",
+    "events": [
+      {
+        "node": "n0",
+        "status": "executed"
+      },
+      {
+        "node": "n1",
+        "status": "executed"
+      },
+      {
+        "node": "n2",
+        "status": "executed"
+      },
+      {
+        "node": "n3",
+        "status": "executed"
+      },
+      {
+        "node": "n4",
+        "status": "executed"
+      }
+    ],
+    "outputs": {
+      "n0": "{\"note\":\"Ship this revision now\"}",
+      "n1": {
+        "note": "Ship this revision now"
+      },
+      "n2": "Ship this revision now",
+      "n3": 4,
+      "n4": "long"
+    },
+    "rss_MiB": 34
+  },
+  "revision": {
+    "version": "97351560b72c5d39fec9c42f63536dda811ba7199204fa5c7c1ae3bda3210fa4",
+    "events": [
+      {
+        "node": "n0",
+        "status": "executed"
+      },
+      {
+        "node": "n1",
+        "status": "reused"
+      },
+      {
+        "node": "n2",
+        "status": "reused"
+      },
+      {
+        "node": "n3",
+        "status": "reused"
+      },
+      {
+        "node": "n4",
+        "status": "executed"
+      }
+    ],
+    "outputs": {
+      "n0": "{\"note\":\"Ship this revision now\"}",
+      "n1": {
+        "note": "Ship this revision now"
+      },
+      "n2": "Ship this revision now",
+      "n3": 4,
+      "n4": "short"
+    },
+    "rss_MiB": 34
+  },
+  "replay": {
+    "version": "97351560b72c5d39fec9c42f63536dda811ba7199204fa5c7c1ae3bda3210fa4",
+    "events": [
+      {
+        "node": "n0",
+        "status": "cached"
+      },
+      {
+        "node": "n1",
+        "status": "cached"
+      },
+      {
+        "node": "n2",
+        "status": "cached"
+      },
+      {
+        "node": "n3",
+        "status": "cached"
+      },
+      {
+        "node": "n4",
+        "status": "cached"
+      }
+    ],
+    "outputs": {
+      "n0": "{\"note\":\"Ship this revision now\"}",
+      "n1": {
+        "note": "Ship this revision now"
+      },
+      "n2": "Ship this revision now",
+      "n3": 4,
+      "n4": "short"
+    },
+    "rss_MiB": 34
+  }
+}

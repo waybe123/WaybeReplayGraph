@@ -39,7 +39,7 @@ if(wire){wire.end=point(e);lines()}}
 window.onpointerup=e=>{
 if(wire){
 let i=Number(document.elementFromPoint(e.clientX,e.clientY)?.dataset.index),n=nodes[i],src=wire.node
-if(n&&i>nodes.indexOf(src)&&!['count','json'].includes(src.op)&&n.op!=='text'){
+if(n&&i>nodes.indexOf(src)&&!['read','text'].includes(n.op)&&((n.op==='field'&&src.op==='json')||(n.op==='threshold'&&src.op==='count')||(!['field','threshold'].includes(n.op)&&!['count','json'].includes(src.op)))){
 n.in=n.op==='join'?[...new Set([...(n.in||[]),src.id])]:[src.id];msg.textContent=src.id+' → '+n.id+' • apply to save'
 }else msg.textContent='Connect a text output to a later input.'
 wire=null;lines()}

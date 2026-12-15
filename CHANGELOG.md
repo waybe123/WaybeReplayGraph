@@ -1,3 +1,14 @@
+# 1.2.0
+
+## Inspect and restore typed workflows
+
+Choose Typed document to pass a parsed object into field, count the words, and route the integer through threshold using minimum|yes|no. Read accepts a small local .txt, .md or .json filename after explicit approval. Use a new run ID to refresh a previously cached document. The API rejects file reads. Graph snapshots and outputs are plaintext in history.db. Keep sensitive content out of this directory.
+
+Inspect inputs and outputs after running. Version history restores execution definitions for the same run ID. Layout remains in exported JSON. A changed definition reuses pure nodes only when the full node configuration and inputs match. Read, write, approvals, HTTP and inference are excluded from cross-version reuse. Text iterations remain bounded at 64, with per-iteration checkpoints. The timeout is checked after each operation, not a hard process deadline.
+
+Run `python validate_revisions.py` for [the local revision test](revisions.json). Changing a threshold reused three of five nodes. The read needed fresh approval, the decision changed, and all five outputs were cached on the next replay. The check took 117 ms and included traversal rejection.
+
+
 # 1.1.0
 
 ## Visual wiring and iteration recovery

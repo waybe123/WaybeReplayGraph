@@ -34,17 +34,22 @@ with st.expander("Edit nodes and connections"):
         index=list(TYPES).index(current["op"]),
         key=name + target + "op",
     )
+    compatible = (
+        [n["id"] for n in graph[:idx] if TYPES[n["op"]] == INPUT.get(op, str)]
+        if op not in ("read", "text")
+        else []
+    )
     inputs = st.multiselect(
         "Inputs",
-        [n["id"] for n in graph[:idx] if TYPES[n["op"]] == str],
-        default=current.get("in", []),
+        compatible,
+        default=[i for i in current.get("in", []) if i in compatible],
         key=name + target + "inputs",
     )
     arg = st.text_area("Argument", current.get("arg", ""), key=name + target + "arg")
     iterations = st.number_input(
         "Iterations",
         1,
-        12,
+        64,
         int(current.get("iterations", 1)),
         key=name + target + "times",
     )
@@ -88,7 +93,7 @@ if edited and edited != graph:
 approvals = [
     n["id"]
     for n in graph
-    if n["op"] in ("approve", "write", "http")
+    if n["op"] in ACTIONS
     and st.checkbox(
         "Approve " + str(n),
         key=hashlib.sha256((raw + rid + n["id"]).encode()).hexdigest(),
@@ -97,6 +102,18 @@ approvals = [
 if st.button("Run or resume", type="primary"):
     try:
         r = run(graph, rid, approvals)
+        with st.expander("Inspect inputs and outputs", expanded=True):
+            for node, event in zip(
+                sorted(graph, key=lambda n: validate(graph)[n["id"]]), r["events"]
+            ):
+                st.write(node["id"], event["status"])
+                st.json(
+                    dict(
+                        inputs=[r["outputs"][k] for k in node.get("in", [])],
+                        output=r["outputs"][node["id"]],
+                    ),
+                    expanded=False,
+                )
         st.table(r["events"])
         st.json(r["outputs"])
     except Exception as e:
@@ -106,6 +123,20 @@ if name == "Recovery":
 
 if Path("history.db").exists():
     with closing(sqlite3.connect("history.db")) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='versions'").fetchone():
+            saved = dict(
+                db.execute(
+                    "SELECT version,graph FROM versions WHERE run_id=? ORDER BY ts DESC LIMIT 30",
+                    (rid,),
+                )
+            )
+            if saved:
+                previous = st.sidebar.selectbox(
+                    "Version history", list(saved), format_func=lambda x: x[:12]
+                )
+                if st.sidebar.button("Restore graph"):
+                    st.session_state.draft = saved[previous]
+                    st.rerun()
         with st.expander("Recent checkpoints"):
             st.table(
                 [
