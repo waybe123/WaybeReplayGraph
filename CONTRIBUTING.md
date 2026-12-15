@@ -1,0 +1,1 @@
+Run python checks.py in a clean environment. Include a failing fixture for regressions. Contributions toward visual edge editing and concurrency leases are welcome. Do not commit weights, local databases or secrets.

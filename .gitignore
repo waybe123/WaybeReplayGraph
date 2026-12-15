@@ -1,0 +1,9 @@
+.venv/
+*.log
+*.part
+*.gguf
+*.db*
+__pycache__/
+*.egg-info/
+build/
+dist/

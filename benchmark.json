@@ -1,0 +1,59 @@
+{
+  "failure": "Injected failure",
+  "resume": {
+    "version": "5ca947c1e69ea942b7bca1e972adcd519696c83690fc286dfd95f0feda2f3bfa",
+    "events": [
+      {
+        "node": "n0",
+        "status": "cached"
+      },
+      {
+        "node": "n1",
+        "status": "cached"
+      },
+      {
+        "node": "n2",
+        "status": "executed"
+      },
+      {
+        "node": "n3",
+        "status": "executed"
+      }
+    ],
+    "outputs": {
+      "n0": "  Checkpoint   retained ",
+      "n1": "Checkpoint retained",
+      "n2": "Checkpoint retained",
+      "n3": 2
+    }
+  },
+  "replay": {
+    "version": "5ca947c1e69ea942b7bca1e972adcd519696c83690fc286dfd95f0feda2f3bfa",
+    "events": [
+      {
+        "node": "n0",
+        "status": "cached"
+      },
+      {
+        "node": "n1",
+        "status": "cached"
+      },
+      {
+        "node": "n2",
+        "status": "cached"
+      },
+      {
+        "node": "n3",
+        "status": "cached"
+      }
+    ],
+    "outputs": {
+      "n0": "  Checkpoint   retained ",
+      "n1": "Checkpoint retained",
+      "n2": "Checkpoint retained",
+      "n3": 2
+    }
+  },
+  "seconds": 0.03439189994242042,
+  "rss": 34521088
+}
